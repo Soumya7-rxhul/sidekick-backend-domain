@@ -35,6 +35,7 @@ app.use('/api/events', eventRoutes);
 app.use('/api/chats', chatRoutes);
 app.use('/api/reports', reportRoutes);
 
+app.get('/', (req, res) => res.json({ status: 'ok', service: 'sidekick-backend', message: 'SideKick API is running 🤝' }));
 app.get('/health', (req, res) => res.json({ status: 'ok', service: 'sidekick-backend' }));
 
 // 404 handler
