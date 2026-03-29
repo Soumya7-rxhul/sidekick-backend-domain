@@ -1,4 +1,7 @@
+const axios = require('axios');
 const { Event, ChatMessage, Match } = require('../models/index');
+
+const NLP_URL = process.env.NLP_SERVICE_URL || 'http://localhost:8002';
 
 // ═══════════════════════════════════════════
 // EVENT CONTROLLER
@@ -72,6 +75,51 @@ exports.deleteEvent = async (req, res) => {
 // ═══════════════════════════════════════════
 // CHAT CONTROLLER
 // ═══════════════════════════════════════════
+
+// ── SEND MESSAGE WITH MODERATION + SENTIMENT ─────────────
+exports.sendMessage = async (req, res) => {
+  try {
+    const { roomId, content } = req.body;
+    if (!roomId || !content) return res.status(400).json({ message: 'roomId and content are required' });
+
+    const match = await Match.findOne({
+      chatRoomId: roomId,
+      $or: [{ requester: req.user._id }, { receiver: req.user._id }],
+      status: 'accepted'
+    });
+    if (!match) return res.status(403).json({ message: 'Access denied' });
+
+    // Run moderation + sentiment in parallel
+    let moderation = { flagged: false, action: 'allow' };
+    let sentiment = { sentiment: 'neutral', distress_detected: false };
+    try {
+      const [modRes, sentRes] = await Promise.all([
+        axios.post(`${NLP_URL}/moderate`, { message: content }, { timeout: 3000 }),
+        axios.post(`${NLP_URL}/sentiment`, { message: content }, { timeout: 3000 }),
+      ]);
+      moderation = modRes.data;
+      sentiment = sentRes.data;
+    } catch (nlpErr) {
+      console.warn('⚠️ NLP service unavailable:', nlpErr.message);
+    }
+
+    if (moderation.action === 'block_and_alert') {
+      return res.status(400).json({ message: 'Message blocked: contains harmful content.', flagged: true });
+    }
+
+    const msg = await ChatMessage.create({ roomId, sender: req.user._id, content });
+    await msg.populate('sender', 'name profilePhoto');
+
+    res.status(201).json({
+      message: msg,
+      moderation,
+      sentiment,
+      warned: moderation.action === 'warn_user'
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
 
 exports.getChatHistory = async (req, res) => {
   try {

@@ -1,11 +1,25 @@
+const axios = require('axios');
 const User = require('../models/User');
 const { Report } = require('../models/index');
+
+const NLP_URL = process.env.NLP_SERVICE_URL || 'http://localhost:8002';
 
 exports.updateProfile = async (req, res) => {
   try {
     const allowed = ['name', 'age', 'gender', 'bio', 'profilePhoto', 'interests', 'vibeTag', 'availability', 'location', 'safetyContacts'];
     const updates = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) updates[k] = req.body[k]; });
+
+    // Auto-generate vibe tag from interests
+    if (updates.interests && updates.interests.length > 0 && !updates.vibeTag) {
+      try {
+        const { data } = await axios.post(`${NLP_URL}/vibe-tag`, { interests: updates.interests }, { timeout: 3000 });
+        updates.vibeTag = data.vibeTag;
+      } catch (nlpErr) {
+        console.warn('⚠️ Vibe tag service unavailable:', nlpErr.message);
+      }
+    }
+
     const user = await User.findByIdAndUpdate(req.user._id, updates, { new: true }).select('-passwordHash');
     res.json({ user });
   } catch (err) {
