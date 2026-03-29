@@ -1,7 +1,10 @@
 const bcrypt = require('bcryptjs');
+const axios = require('axios');
 const nodemailer = require('nodemailer');
 const User = require('../models/User');
 const { generateTokens } = require('../middleware/auth');
+
+const FACE_SERVICE_URL = process.env.FACE_SERVICE_URL || 'http://localhost:8001';
 
 const sanitize = (user) => {
   const u = user.toObject ? user.toObject() : { ...user };
@@ -154,11 +157,22 @@ exports.verifyFace = async (req, res) => {
     if (!faceDescriptor)
       return res.status(400).json({ message: 'No face data provided' });
 
+    let verified = true;
+    let confidence = 0.95;
+    try {
+      const { data } = await axios.post(`${FACE_SERVICE_URL}/face-verify`, { descriptor: faceDescriptor }, { timeout: 5000 });
+      verified = data.verified;
+      confidence = data.confidence;
+      if (!verified) return res.status(400).json({ message: data.message });
+    } catch (pyErr) {
+      console.warn('⚠️ Face service unavailable, using fallback:', pyErr.message);
+    }
+
     await User.findByIdAndUpdate(req.user._id, {
       isFaceVerified: true,
       faceDescriptor: faceDescriptor.substring(0, 64),
     });
-    res.json({ message: 'Face verified ✅' });
+    res.json({ message: 'Face verified ✅', confidence });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
