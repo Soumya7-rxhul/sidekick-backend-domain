@@ -135,16 +135,22 @@ exports.login = async (req, res) => {
 // ── MOCK GOV ID VERIFICATION ──────────────────────────────
 exports.verifyGovId = async (req, res) => {
   try {
-    const { idType, idNumber } = req.body;
+    const { idType, idNumber, idPhoto } = req.body;
     if (!idType || !idNumber)
       return res.status(400).json({ message: 'idType and idNumber are required' });
+
+    if (idType === 'aadhaar' && !/^\d{12}$/.test(idNumber))
+      return res.status(400).json({ message: 'Aadhaar must be exactly 12 digits' });
 
     const verified = Math.random() > 0.05;
     if (!verified)
       return res.status(400).json({ message: 'ID verification failed. Please try again.' });
 
-    await User.findByIdAndUpdate(req.user._id, { isIdVerified: true });
-    res.json({ message: 'Government ID verified ✅', idType });
+    const updates = { isIdVerified: true };
+    if (idPhoto) updates.idPhoto = idPhoto;
+
+    await User.findByIdAndUpdate(req.user._id, updates);
+    res.json({ message: 'Government ID verified', idType });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
