@@ -114,13 +114,26 @@ exports.resendOtp = async (req, res) => {
 // ── LOGIN ─────────────────────────────────────────────────
 exports.login = async (req, res) => {
   try {
-    const { email, password } = req.body;
-    if (!email || !password)
-      return res.status(400).json({ message: 'Email and password are required' });
+    const { email, phone, password } = req.body;
 
-    const user = await User.findOne({ email });
-    if (!user || !(await user.matchPassword(password)))
-      return res.status(401).json({ message: 'Invalid email or password' });
+    if ((!email && !phone) || !password)
+      return res.status(400).json({ message: 'Email or phone and password are required' });
+
+    let user;
+    if (email) {
+      user = await User.findOne({ email: email.toLowerCase() });
+      if (!user)
+        return res.status(404).json({ message: 'No account found with this email. Please register first.' });
+    } else {
+      const phoneClean = phone.replace(/\s/g, '');
+      user = await User.findOne({ phone: phoneClean });
+      if (!user)
+        return res.status(404).json({ message: 'No account found with this phone number. Please register first.' });
+    }
+
+    const passwordMatch = await user.matchPassword(password);
+    if (!passwordMatch)
+      return res.status(401).json({ message: 'Incorrect password. Please try again.' });
 
     if (!user.isPhoneVerified)
       return res.status(403).json({ message: 'Phone not verified. Please verify OTP first.' });
@@ -171,14 +184,14 @@ exports.verifyFace = async (req, res) => {
       confidence = data.confidence;
       if (!verified) return res.status(400).json({ message: data.message });
     } catch (pyErr) {
-      console.warn('⚠️ Face service unavailable, using fallback:', pyErr.message);
+      console.warn('Face service unavailable, using fallback:', pyErr.message);
     }
 
     await User.findByIdAndUpdate(req.user._id, {
       isFaceVerified: true,
       faceDescriptor: faceDescriptor.substring(0, 64),
     });
-    res.json({ message: 'Face verified ✅', confidence });
+    res.json({ message: 'Face verified', confidence });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
