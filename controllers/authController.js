@@ -111,6 +111,27 @@ exports.resendOtp = async (req, res) => {
   }
 };
 
+// ── RESEND OTP BY EMAIL ───────────────────────────────────
+exports.resendOtpByEmail = async (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email) return res.status(400).json({ message: 'Email is required' });
+
+    const user = await User.findOne({ email: email.toLowerCase() });
+    if (!user) return res.status(404).json({ message: 'No account found with this email.' });
+
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    user.otpCode = otp;
+    user.otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
+    await user.save();
+
+    await sendOtpEmail(user.email, otp, user.name);
+    res.json({ message: 'OTP sent to your email.' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
 // ── LOGIN ─────────────────────────────────────────────────
 exports.login = async (req, res) => {
   try {
